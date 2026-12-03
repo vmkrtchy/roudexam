@@ -1,0 +1,16 @@
+name: Website CI/CD
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download code
+        uses: actions/checkout@v6
+
+      - name: Test pipeline
+        run: echo "Pipeline is working!"
