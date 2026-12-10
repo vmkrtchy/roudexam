@@ -1,37 +1,43 @@
 <!doctype html>
 <html lang="hy">
-
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Վարորդական քննություն · A B C հարցաշար + հոգեբանական թեստեր</title>
-  <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#2456e0" />
-  <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="apple-touch-icon" href="icon.svg" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <link rel="stylesheet" href="style.css" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Լուսի · Վարորդական քննություն</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#f6f3e9">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="stylesheet" href="style.css">
 </head>
-
 <body>
-  <div id="splash" role="dialog" aria-label="Բարի գալուստ">
-    <div class="sp-light"><span class="r"></span><span class="y"></span><span class="g"></span></div>
-    <div class="sp-title">Բարի գալուստ</div>
-    <div class="sp-name">Լուսի</div>
-    <div class="sp-sub">Վարորդական քննության հարցաշար · A · B · C կարգեր</div>
-    <div class="sp-skip">սեղմիր՝ շարունակելու համար</div>
-    <div class="sp-road"><div class="sp-lane"></div><div class="sp-car">🚗</div></div>
-  </div>
-  <div id="app"></div>
+  <a href="#app" class="skip">Անցնել բովանդակությանը</a>
+  <header class="mast">
+    <div class="mast-inner">
+      <div class="brand"><img src="icon.svg" width="41" height="41" alt=""><strong>Լուսի</strong><span>Road Exam</span></div>
+      <nav id="home-nav" aria-label="Հիմնական բաժիններ">
+        <a href="#training">Ուսուցում</a><a href="#topics">Թեմաներ</a><a href="#progress">Առաջընթաց</a>
+      </nav>
+      <button id="theme-button" class="theme-btn" type="button" aria-label="Փոխել գունային թեման"></button>
+    </div>
+  </header>
+  <main id="app" tabindex="-1"></main>
+  <dialog id="splash" aria-labelledby="welcome-title">
+    <img src="icon.svg" width="44" height="44" alt="">
+    <h2 id="welcome-title">Բարի գալուստ, Լուսի՛</h2>
+    <p>Վարորդական քննության հարցաշար · A, B, C կարգեր</p>
+    <form method="dialog"><button class="btn" autofocus>Շարունակել →</button></form>
+  </dialog>
   <script src="data.js"></script>
   <script src="psycho.js"></script>
   <script src="expl.js"></script>
   <script src="app.js"></script>
   <script>
+    if (location.hash === '#splash') document.getElementById('splash').showModal();
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-      navigator.serviceWorker.register('sw.js').catch(() => { });
+      navigator.serviceWorker.register('sw.js').catch(() => {});
     }
   </script>
 </body>
-
 </html>

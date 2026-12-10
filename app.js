@@ -57,7 +57,7 @@ const ACHIEVEMENTS = [
   { id: 'perfectExam', emoji: '💎', name: 'Կատարյալ', desc: 'Քննություն առանց սխալի' },
   { id: 'marathon10', emoji: '🏃', name: 'Մարաթոնցի', desc: '10+ անընդմեջ ճիշտ մարաթոնում' },
   { id: 'marathon25', emoji: '🦄', name: 'Լեգենդ', desc: '25+ անընդմեջ ճիշտ մարաթոնում' },
-  { id: 'streak3', emoji: '🔥', name: 'Կրակն անջնջելի', desc: '3+ օր անըդմեջ պարապմունք' },
+  { id: 'streak3', emoji: '🔥', name: 'Կրակն անջնջելի', desc: '3+ օր անընդմեջ պարապմունք' },
   { id: 'allGroups', emoji: '🗺️', name: 'Հետազոտող', desc: 'Պատասխանել բոլոր 11 խմբերից' },
 ];
 
@@ -101,7 +101,7 @@ function touchStreak() {
   streak.count = streak.last === yesterday ? streak.count + 1 : 1;
   streak.last = today;
   save('roudexam.streak', streak);
-  if (streak.count >= 2) toast('🔥 ' + streak.count + ' օր անըդմեջ պարապմունք');
+  if (streak.count >= 2) toast('🔥 ' + streak.count + ' օր անընդմեջ պարապմունք');
 }
 
 function unlock(id) {
@@ -139,6 +139,7 @@ function weakGroups() {
 function toast(msg) {
   const t = document.createElement('div');
   t.className = 'toast';
+  t.setAttribute('role', 'status');
   t.textContent = msg;
   document.body.appendChild(t);
   requestAnimationFrame(() => t.classList.add('show'));
@@ -149,16 +150,18 @@ function toast(msg) {
 }
 
 // ---------- theme ----------
-const themeBtn = document.createElement('button');
-themeBtn.className = 'theme-btn';
-themeBtn.title = 'Փոխել թեման';
+const themeBtn = document.getElementById('theme-button');
 themeBtn.onclick = toggleTheme;
-document.body.appendChild(themeBtn);
 
 function applyTheme() {
-  document.body.classList.toggle('dark', settings.theme === 'dark');
-  themeBtn.textContent = settings.theme === 'dark' ? '☀️' : '🌙';
+  const dark = settings.theme === 'dark';
+  document.body.classList.toggle('dark', dark);
+  themeBtn.textContent = dark ? '☀' : '☾';
+  themeBtn.title = dark ? 'Միացնել բաց թեման' : 'Միացնել մուգ թեման';
+  themeBtn.setAttribute('aria-label', themeBtn.title);
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#1d2722' : '#f6f3e9';
 }
+
 function toggleTheme() {
   settings.theme = settings.theme === 'dark' ? 'light' : 'dark';
   save('roudexam.settings', settings);
@@ -212,6 +215,7 @@ function clearTimers() {
 // ---------- screens ----------
 function render() {
   clearTimers();
+  document.getElementById('home-nav').hidden = state.screen !== 'home';
   if (state.screen === 'home') renderHome();
   else if (state.screen === 'order') renderOrder();
   else if (state.screen === 'quiz') renderQuiz();
@@ -222,93 +226,72 @@ function render() {
 function renderHome() {
   const counts = {};
   for (const q of TOPIC_QUESTIONS) counts[q.group] = (counts[q.group] || 0) + 1;
-
   const weak = weakGroups();
+  const modes = [
+    ['startAll()', 'Բոլոր հարցերը', `${QUESTIONS.length} հարց՝ հերթականությամբ կամ խառը կարգով`, '≡'],
+    ['startMarathon()', 'Մարաթոն', `Մինչև առաջին սխալը · քո ռեկորդը՝ ${stats.bestMarathon}`, '∞'],
+    ['startBlitz()', 'Բլից', `${BLITZ_SEC} վայրկյան յուրաքանչյուր պատասխանի համար`, 'ϟ'],
+    ['startReview()', 'Վերանայում', 'Կարդա հարցերն ու ճիշտ պատասխանները', '◎'],
+  ];
+  if (mistakes.length) modes.unshift(['startMistakes()', 'Իմ սխալները', `${mistakes.length} հարց կրկնելու համար`, '↺']);
+  if (weak.length) modes.unshift(['startWeak()', 'Թույլ թեմաներ', weak.map(groupTitle).join(' · '), '⊙']);
 
-  let actions = `
-    <button class="big-btn exam" onclick="startExam()">
-      <span class="t">⏱ Քննական ռեժիմ</span>
-      <span class="s">${EXAM_COUNT} պատահական հարց · ${EXAM_TIME_SEC / 60} րոպե · արդյունքը վերջում</span>
-    </button>
-    <button class="big-btn all" onclick="startAll()">
-      <span class="t">📝 Սկսել թեստը</span>
-      <span class="s">${QUESTIONS.length} հարց · խառը կամ կարգով — քո ընտրությամբ</span>
-    </button>`;
+  const topics = Object.entries(GROUP_INFO).map(([group, title]) => {
+    const s = stats.groups[group];
+    const accuracy = s && s.t ? ` · ${Math.round(100 * s.c / s.t)}% ճիշտ` : '';
+    return `<button class="topic-row" onclick="startTopic(${group})">
+      <span class="route-number">${String(group).padStart(2, '0')}</span>
+      <span class="row-copy"><strong>${esc(title)}</strong><small>${counts[group] || 0} հարց${accuracy}</small></span>
+      <span class="row-arrow" aria-hidden="true">↗</span></button>`;
+  }).join('');
 
-  if (mistakes.length) {
-    actions += `
-    <button class="big-btn warn" onclick="startMistakes()">
-      <span class="t">📕 Իմ սխալները</span>
-      <span class="s">${mistakes.length} հարց սպասում է կրկնության · ամրապնդիր թույլ կետերդ</span>
-    </button>`;
-  }
-  if (weak.length) {
-    actions += `
-    <button class="big-btn target" onclick="startWeak()">
-      <span class="t">🎯 Թույլ թեմաներ</span>
-      <span class="s">Ավտոմատ հավաքված՝ ${weak.map(g => groupTitle(g)).join(', ')}</span>
-    </button>`;
-  }
-  actions += `
-    <button class="big-btn all" onclick="startMarathon()">
-      <span class="t">🏃 Մարաթոն</span>
-      <span class="s">Մինչև առաջին սխալը · ռեկորդ՝ ${stats.bestMarathon}</span>
-    </button>
-    <button class="big-btn all" onclick="startBlitz()">
-      <span class="t">⚡ Բլից</span>
-      <span class="s">${BLITZ_SEC} վայրկյան յուրաքանչյուր հարցի համար</span>
-    </button>
-    <button class="big-btn all" onclick="startReview()">
-      <span class="t">👁 Վերանայում</span>
-      <span class="s">Կարդալ հարցերը ճիշտ պատասխանների հետ</span>
-    </button>`;
-
-  let topics = '';
-  for (let g = 1; g <= 11; g++) {
-    const name = g <= 10 ? `Խումբ ${g}` : '🧠 Հոգեբանական թեստեր';
-    const s = stats.groups[g];
-    const acc = s && s.t > 0 ? Math.round((s.c / s.t) * 100) : null;
-    const accCls = acc === null ? '' : acc >= 80 ? 'good' : acc >= 60 ? 'mid' : 'low';
-    topics += `
-      <button class="topic-card" onclick="startTopic(${g})">
-        <span style="flex:1">
-          <span class="name">${name}</span>
-          <span class="desc" style="display:block">${esc(GROUP_INFO[g])}</span>
-          ${acc !== null ? `<span class="tprog"><span class="${accCls}" style="width:${acc}%"></span></span>` : ''}
-        </span>
-        <span style="display:flex;flex-direction:column;align-items:flex-end;gap:5px">
-          <span class="count">${counts[g] || 0} հարց</span>
-          ${acc !== null ? `<span class="acc ${accCls}">${acc}%</span>` : ''}
-        </span>
-      </button>`;
-  }
-
-  const achHtml = ACHIEVEMENTS.map(a => `
-    <div class="ach-card ${achievements[a.id] ? 'unlocked' : 'locked'}">
-      <div class="ach-emoji">${a.emoji}</div>
-      <div class="ach-name">${a.name}</div>
-      <div class="ach-desc">${a.desc}</div>
-    </div>`).join('');
-
-  const streakChip = streak.count > 0
-    ? `<span class="streak-chip">🔥 ${streak.count} օր անըդմեջ</span>` : '';
+  const badges = ACHIEVEMENTS.map(a => `<li><span class="badge-state" aria-label="${achievements[a.id] ? 'Ստացված' : 'Դեռ չստացված'}">${achievements[a.id] ? '✓' : '○'}</span><span><strong>${a.name}</strong><small>${a.desc}</small></span></li>`).join('');
+  const modeRows = modes.map(([action, title, description, icon]) => `
+    <button class="mode-row" onclick="${action}"><span class="mode-icon" aria-hidden="true">${icon}</span>
+      <span class="row-copy"><strong>${title}</strong><small>${description}</small></span>
+      <span class="row-arrow" aria-hidden="true">→</span></button>`).join('');
 
   app.innerHTML = `
-    <div class="container">
-      <header class="home-header">
-        <span class="badge">A · B · C կարգեր</span>
-        ${streakChip}
-        <h1>Վարորդական քննության հարցաշար</h1>
-        <p>Պաշտոնական ${QUESTIONS.length} հարց roadpolice.am-ից · սովորիր խելացի ռեժիմներով</p>
-      </header>
-      <div class="big-actions">${actions}</div>
-      <div class="section-title">Թեմաներ ըստ խմբերի</div>
-      <div class="topics">${topics}</div>
-      <div class="section-title" style="margin-top:30px">🏅 Ձեռքբերումներ</div>
-      <div class="ach-grid">${achHtml}</div>
-      <div class="footer">Հարցերը՝ roadpolice.am պաշտոնական հարցաշարից (A, B, C կարգեր) · Հոգեբանական թեստերը՝ varord.am-ից</div>
+    <div class="folio">
+      <section class="hero" aria-labelledby="home-title">
+        <div class="hero-copy">
+          <p class="classes"><span class="lane-dash" aria-hidden="true"></span>A · B · C կարգեր</p>
+          <h1 id="home-title">Վարորդական<br><em>քննություն</em></h1>
+          <p class="exam-facts">${EXAM_COUNT} հարց <i></i> ${EXAM_TIME_SEC / 60} րոպե <i></i> արդյունքը՝ վերջում</p>
+          <button class="primary-start" onclick="startExam()">Սկսել քննությունը <span aria-hidden="true">↗</span></button>
+        </div>
+        <figure class="map-sheet">
+          <div class="map-plate">
+            <img src="images/route-plan.webp" width="1440" height="840" alt="Փողոցների սխեմա՝ ուսումնական երեք կանգառով">
+            <span class="north" aria-hidden="true">N<b>↑</b></span>
+            <button class="map-stop sign-stop" onclick="startTopic(4)" aria-label="Խումբ 4․ ճանապարհային նշաններ"><b>04</b><span>Նշաններ</span></button>
+            <button class="map-stop junction-stop" onclick="startTopic(5)" aria-label="Խումբ 5․ խաչմերուկներ"><b>05</b><span>Խաչմերուկներ</span></button>
+            <button class="map-stop signal-stop" onclick="startTopic(6)" aria-label="Խումբ 6․ լուսացույցներ"><b>06</b><span>Լուսացույցներ</span></button>
+          </div>
+          <figcaption><strong>Ուսումնական երթուղի</strong><span>Ընտրիր կանգառը ↑</span></figcaption>
+        </figure>
+      </section>
+      <section id="training" class="spread">
+        <div class="spread-heading"><h2>Մարզում</h2><p>Ընտրիր՝ ինչպես ես ուզում պարապել։</p></div>
+        <div class="mode-list">${modeRows}</div>
+      </section>
+      <section id="topics" class="spread">
+        <div class="spread-heading"><h2>Թեմաներ</h2><p>Հարցաշարի ${Object.keys(counts).length} խմբերը</p></div>
+        <div class="topic-list">${topics}</div>
+      </section>
+      <section id="progress" class="spread">
+        <div class="spread-heading"><h2>Քո առաջընթացը</h2><p>Այս սարքում պահպանված արդյունքները</p></div>
+        <div><dl class="ledger">
+          <div><dt>Ճիշտ պատասխաններ</dt><dd>${stats.totalCorrect}<small> / ${stats.totalAnswered}</small></dd></div>
+          <div><dt>Հանձնած քննություններ</dt><dd>${stats.examsPassed}<small> / ${stats.examsTaken}</small></dd></div>
+          <div><dt>Անընդմեջ օրեր</dt><dd>${streak.count}</dd></div></dl>
+          <details class="awards"><summary>Ձեռքբերումներ <span>${ACHIEVEMENTS.filter(a => achievements[a.id]).length} / ${ACHIEVEMENTS.length}</span></summary><ul>${badges}</ul></details>
+        </div>
+      </section>
+      <footer>Հարցաշար՝ roadpolice.am <span>·</span> Հոգեբանական թեստեր՝ varord.am</footer>
     </div>`;
 }
+
 
 function startTopic(group) {
   state.pending = { type: 'topic', group };
@@ -357,32 +340,24 @@ function pendingInfo(p) {
 }
 
 function renderOrder() {
-  const p = state.pending;
-  const info = pendingInfo(p);
-
-  app.innerHTML = `
-    <div class="container">
-      <div class="topbar">
-        <div class="topbar-row">
-          <button class="quit-btn" onclick="quitQuiz()">← Հետ</button>
-        </div>
-      </div>
-      <header class="home-header">
-        <h1>${esc(info.title)}</h1>
-        <p>${info.list.length} հարց · ընտրիր հարցերի կարգը</p>
-      </header>
-      <div class="big-actions">
-        <button class="big-btn exam" onclick="startWithOrder(true)">
-          <span class="t">🔀 Խառը հարցերով</span>
-          <span class="s">Հարցերը պատահական կարգով</span>
-        </button>
-        <button class="big-btn all" onclick="startWithOrder(false)">
-          <span class="t">🔢 Կարգով</span>
-          <span class="s">Հարցերը հաջորդական՝ № 1-ից սկսած</span>
-        </button>
-      </div>
-    </div>`;
+  const info = pendingInfo(state.pending);
+  const topic = state.pending.type === 'topic' ? GROUP_INFO[state.pending.group] : info.title;
+  app.innerHTML = `<div class="container inner-page">
+    <button class="quit-btn" onclick="quitQuiz()">← Գլխավոր էջ</button>
+    <header class="page-heading"><p>${info.list.length} հարց</p><h1>${esc(topic)}</h1></header>
+    <h2 class="order-label">Ի՞նչ հերթականությամբ պատասխանել</h2>
+    <div class="order-list">
+      <button class="mode-row" onclick="startWithOrder(false)">
+        <span class="mode-icon" aria-hidden="true">≡</span>
+        <span class="row-copy"><strong>Հերթականությամբ</strong><small>Սկսիր ցանկի առաջին հարցից</small></span><span class="row-arrow" aria-hidden="true">→</span>
+      </button>
+      <button class="mode-row" onclick="startWithOrder(true)">
+        <span class="mode-icon" aria-hidden="true">⤨</span>
+        <span class="row-copy"><strong>Խառը կարգով</strong><small>Հարցերը դասավորվում են պատահականորեն</small></span><span class="row-arrow" aria-hidden="true">→</span>
+      </button>
+    </div></div>`;
 }
+
 
 function startWithOrder(shuffled) {
   const p = state.pending;
@@ -396,7 +371,7 @@ function startWithOrder(shuffled) {
 
 function startExam() {
   state.config = {
-    title: 'Քննական ռեժիմ',
+    title: 'Փորձնական քննություն',
     questions: shuffle(QUESTIONS).slice(0, EXAM_COUNT),
     mode: 'exam',
     timeLimitSec: EXAM_TIME_SEC,
@@ -452,7 +427,7 @@ function renderQuiz() {
 
   let statsHtml = '';
   if (isMarathon) {
-    statsHtml += `<span class="pill ok">🏃 ${correctCount} անըդմեջ</span>
+    statsHtml += `<span class="pill ok">🏃 ${correctCount} անընդմեջ</span>
                   <span class="pill">ռեկորդ ${stats.bestMarathon}</span>`;
   } else if (!isExam && !isReview) {
     statsHtml += `<span class="pill ok">✓ ${correctCount}</span>
@@ -544,15 +519,15 @@ function renderQuiz() {
         <div class="progress"><div style="width:${progress}%"></div></div>
       </div>
       <div class="qcard">
-        <div class="qmeta">Խումբ ${q.group} · Հարց ${q.num}</div>
-        <div class="qtext">${esc(q.q)}</div>
+        <div class="qmeta">${esc(state.config.title)}<span>Խումբ ${q.group} · Հարց ${q.num}</span></div>
+        <h1 class="qtext">${esc(q.q)}</h1>
         ${imgs ? `<div class="qimages">${imgs}</div>` : ''}
         <div class="options">${opts}</div>
         ${footer}
       </div>
     </div>`;
 
-  if (isExam && timeLimitSec) {
+  if (isExam && timeLimitSec && state.timerId === null) {
     state.timerId = setInterval(() => {
       state.timeLeft--;
       const pill = document.getElementById('timerPill');
@@ -593,13 +568,13 @@ function renderQuiz() {
 }
 
 function pick(n) {
-  if (state.picked !== null || state.blitzOut) return;
+  if (state.picked !== null || state.blitzOut || n > state.config.questions[state.index].options.length) return;
   const mode = state.config.mode;
   if (mode === 'review') return;
   state.picked = n;
   if (mode === 'exam') {
     renderQuiz(); // show selection
-    setTimeout(() => { recordAndNext(n); }, 350);
+    state.advanceId = setTimeout(() => { recordAndNext(n); }, 350);
   } else if (mode === 'blitz') {
     if (state.qTimerId) { clearInterval(state.qTimerId); state.qTimerId = null; }
     renderQuiz();
@@ -707,18 +682,18 @@ function shareResult() {
 
   // ֆոն
   const bg = x.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, '#0b0e16');
-  bg.addColorStop(1, '#131a2b');
+  bg.addColorStop(0, '#203229');
+  bg.addColorStop(1, '#2d4135');
   x.fillStyle = bg;
   x.fillRect(0, 0, W, H);
   const g1 = x.createRadialGradient(W * .85, H * .06, 0, W * .85, H * .06, 620);
-  g1.addColorStop(0, 'rgba(106,61,240,.35)');
-  g1.addColorStop(1, 'rgba(106,61,240,0)');
+  g1.addColorStop(0, 'rgba(116,143,109,.35)');
+  g1.addColorStop(1, 'rgba(116,143,109,0)');
   x.fillStyle = g1;
   x.fillRect(0, 0, W, H);
   const g2 = x.createRadialGradient(W * .08, H * .98, 0, W * .08, H * .98, 620);
-  g2.addColorStop(0, 'rgba(36,86,224,.35)');
-  g2.addColorStop(1, 'rgba(36,86,224,0)');
+  g2.addColorStop(0, 'rgba(145,114,70,.35)');
+  g2.addColorStop(1, 'rgba(145,114,70,0)');
   x.fillStyle = g2;
   x.fillRect(0, 0, W, H);
 
@@ -737,13 +712,13 @@ function shareResult() {
   x.strokeStyle = 'rgba(255,255,255,.12)';
   x.lineWidth = 3;
   rr(lx, ly, lw, lh, 40); x.stroke();
-  const cols = ['#2a3244', '#2a3244', '#22c55e'];
+  const cols = passed ? ['#37483e', '#37483e', '#75bd8a'] : ['#ef7853', '#37483e', '#37483e'];
   for (let i = 0; i < 3; i++) {
     const cy = ly + 80 + i * 85;
     x.beginPath();
     x.arc(W / 2, cy, 32, 0, Math.PI * 2);
-    if (i === 2) {
-      x.shadowColor = 'rgba(34,197,94,.85)';
+    if (i === (passed ? 2 : 0)) {
+      x.shadowColor = cols[i];
       x.shadowBlur = 42;
     }
     x.fillStyle = cols[i];
@@ -753,10 +728,10 @@ function shareResult() {
 
   // գնահատական
   const label = isExam
-    ? (passed ? '✅ ՔՆՆՈՒԹՅՈՒՆԸ ՀԱՆձՆԱԾ Է' : '❌ ՔՆՆՈՒԹՅՈՒՆԸ ՉԻ ՀԱՆձՆԱԾ')
+    ? (passed ? '✅ ՔՆՆՈՒԹՅՈՒՆԸ ՀԱՆՁՆԵԼ ԵՍ' : '❌ ՔՆՆՈՒԹՅՈՒՆԸ ՉԵՍ ՀԱՆՁՆԵԼ')
     : grade.emoji + ' ' + grade.label;
   const col = isExam ? (passed ? '#22c55e' : '#dc2626')
-    : (pct >= 90 ? '#22c55e' : pct >= 75 ? '#7c9bff' : pct >= 60 ? '#d97706' : '#dc2626');
+    : (pct >= 90 ? '#22c55e' : pct >= 75 ? '#e6b17f' : pct >= 60 ? '#d97706' : '#dc2626');
   x.font = '800 54px ' + F;
   x.fillStyle = col;
   x.fillText(label, W / 2, 645);
@@ -775,8 +750,8 @@ function shareResult() {
   rr(bx, by, bw, bh, 13); x.fill();
   if (pct > 0) {
     const fg = x.createLinearGradient(bx, 0, bx + bw, 0);
-    fg.addColorStop(0, '#2456e0');
-    fg.addColorStop(1, '#6a3df0');
+    fg.addColorStop(0, '#e6a670');
+    fg.addColorStop(1, '#e37c53');
     x.fillStyle = fg;
     rr(bx, by, Math.max(bh, bw * pct / 100), bh, 13); x.fill();
   }
@@ -870,11 +845,11 @@ function renderResults() {
 
   let head = '';
   if (isExam) {
-    head = `<div class="grade-badge ${examPassed ? 'g-excellent' : 'g-poor'}">${examPassed ? '✅ Քննությունը հանձնած է' : '❌ Քննությունը չի հանձնած'}</div>
+    head = `<div class="grade-badge ${examPassed ? 'g-excellent' : 'g-poor'}">${examPassed ? '✅ Քննությունը հանձնել ես' : '❌ Քննությունը չես հանձնել'}</div>
             <div class="grade-note">Անցողիկ չափանիշ՝ առավելագույնը 2 սխալ</div>`;
   } else if (isMarathon) {
     const isRecord = correct >= stats.bestMarathon && correct > 0;
-    head = `<div class="grade-badge ${correct > 0 ? 'g-excellent' : 'g-poor'}">🏃 ${correct} ճիշտ անըդմեջ${isRecord ? ' · Նոր ռեկո՛րդ' : ''}</div>
+    head = `<div class="grade-badge ${correct > 0 ? 'g-excellent' : 'g-poor'}">🏃 ${correct} ճիշտ անընդմեջ${isRecord ? ' · Նոր ռեկո՛րդ' : ''}</div>
             <div class="grade-note">Լավագույն արդյունք՝ ${stats.bestMarathon}</div>`;
   } else {
     head = `<div class="grade-badge ${grade.cls}">${grade.emoji} ${grade.label}</div>`;
@@ -882,8 +857,8 @@ function renderResults() {
 
   app.innerHTML = `
     <div class="container">
-      <header class="home-header" style="padding-bottom:14px">
-        <h1 style="font-size:clamp(20px,4.5vw,28px)">Արդյունք · ${esc(state.config.title)}</h1>
+      <header class="page-heading"><p>${esc(state.config.title)}</p>
+        <h1>Քո արդյունքը</h1>
       </header>
       <div class="result-card">
         ${head}
@@ -912,6 +887,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key >= '1' && e.key <= '9') {
     pick(Number(e.key));
   } else if (e.key === 'Enter') {
+    if (e.target.closest('button, a, summary')) return;
     const btn = document.querySelector('.qfooter .btn');
     if (btn) btn.click();
   }
@@ -936,21 +912,3 @@ window.quitQuiz = quitQuiz;
 window.state = state;
 
 render();
-
-// ---------- welcome splash ----------
-(function initSplash() {
-  const el = document.getElementById('splash');
-  if (!el) return;
-  document.body.classList.add('no-scroll');
-  let closed = false;
-  const close = () => {
-    if (closed) return;
-    closed = true;
-    el.classList.add('hide');
-    document.body.classList.remove('no-scroll');
-    setTimeout(() => el.remove(), 700);
-  };
-  el.addEventListener('click', close);
-  // #splash hash-ով բացելիս էկրանը չի փակվում ավտոմատ (դիտելու համար)
-  if (location.hash !== '#splash') setTimeout(close, 3800);
-})();
