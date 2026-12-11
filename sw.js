@@ -1,4 +1,4 @@
-const CACHE = 'roudexam-atlas-v3';
+const CACHE = 'roudexam-feedback-v4';
 const CORE = [
   '.',
   'index.html',

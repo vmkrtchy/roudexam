@@ -180,7 +180,6 @@ let state = {
   timeLeft: 0,
   timerId: null,       // exam timer
   qTimerId: null,      // blitz per-question timer
-  advanceId: null,     // blitz auto-advance timeout
   qTimeLeft: 0,
   blitzOut: false,     // blitz time expired for current question
   examCounted: false,
@@ -209,7 +208,6 @@ function fmtTime(sec) {
 function clearTimers() {
   if (state.timerId) { clearInterval(state.timerId); state.timerId = null; }
   if (state.qTimerId) { clearInterval(state.qTimerId); state.qTimerId = null; }
-  if (state.advanceId) { clearTimeout(state.advanceId); state.advanceId = null; }
 }
 
 // ---------- screens ----------
@@ -257,7 +255,7 @@ function renderHome() {
         <div class="hero-copy">
           <p class="classes"><span class="lane-dash" aria-hidden="true"></span>A · B · C կարգեր</p>
           <h1 id="home-title">Վարորդական<br><em>քննություն</em></h1>
-          <p class="exam-facts">${EXAM_COUNT} հարց <i></i> ${EXAM_TIME_SEC / 60} րոպե <i></i> արդյունքը՝ վերջում</p>
+          <p class="exam-facts">${EXAM_COUNT} հարց <i></i> ${EXAM_TIME_SEC / 60} րոպե <i></i> բացատրություն՝ ամեն պատասխանից հետո</p>
           <button class="primary-start" onclick="startExam()">Սկսել քննությունը <span aria-hidden="true">↗</span></button>
         </div>
         <figure class="map-sheet">
@@ -414,6 +412,18 @@ function beginQuiz() {
   render();
 }
 
+function explanationHtml(q) {
+  let explanation = q.expl || (typeof EXPL !== 'undefined' && EXPL[qkey(q)]);
+  if (!explanation && q.group === 11) {
+    const shape = q.options[q.answer - 1];
+    explanation = /^\d+$/.test(shape)
+      ? `Ֆոնից գույնով տարբերվող կետերը կազմում են ${shape} թիվը։ Հետևիր դրանց ուրվագծին՝ թվանշանները տարբերելու համար։`
+      : `Ֆոնի կետերի միջից առանձնացող գունավոր կետերը կազմում են այս պատկերը՝ ${shape}։ Հետևիր ուրվագծին ամբողջ պատկերի շուրջ։`;
+  }
+  if (!explanation) return '<p class="expl">Այս հարցի բացատրությունն առայժմ հասանելի չէ։</p>';
+  return `<div class="expl"><strong>Բացատրություն</strong><p>${esc(explanation)}</p></div>`;
+}
+
 function renderQuiz() {
   const { questions, mode, timeLimitSec, perQuestionSec } = state.config;
   const q = questions[state.index];
@@ -450,14 +460,13 @@ function renderQuiz() {
     const n = i + 1;
     const isPicked = state.picked === n;
     const isAnswer = q.answer === n;
-    const showResult = (answered && !isExam) || isReview;
+    const showResult = answered || isReview;
     let cls = 'opt';
     if (showResult && isAnswer) cls += ' correct';
     if (showResult && isPicked && !isAnswer) cls += ' wrong';
-    if (isExam && isPicked) cls += ' picked';
     const mark = showResult && isAnswer ? '<span class="mark">✓</span>'
       : showResult && isPicked && !isAnswer ? '<span class="mark">✗</span>' : '';
-    const disabled = (answered && !isExam) || isReview;
+    const disabled = showResult;
     return `
       <button class="${cls}" onclick="pick(${n})" ${disabled ? 'disabled' : ''}>
         <span class="num">${n}</span>
@@ -467,41 +476,26 @@ function renderQuiz() {
   }).join('');
 
   let footer = '';
-  if (isReview) {
+  if (answered || isReview) {
+    const correct = state.picked === q.answer;
     const last = state.index + 1 >= questions.length;
-    footer = `
-      <div class="qfooter" style="justify-content:flex-end">
-        <button class="btn" onclick="nextReview()">${last ? '🏁 Ավարտել' : 'Հաջորդ հարցը →'}</button>
-      </div>`;
-  } else if (answered && !isExam) {
-    const ok = state.picked === q.answer;
-    const explText = q.expl || (typeof EXPL !== 'undefined' ? EXPL[qkey(q)] : null);
-    const expl = explText ? `<div class="expl">💡 ${esc(explText)}</div>` : '';
-    if (isBlitz) {
-      footer = `
-        <div class="qfooter">
-          <span class="verdict ${ok ? 'ok' : 'bad'}">
-            ${ok ? 'Ճիշտ է ✓' : 'Սխալ է · ճիշտ պատասխանը՝ ' + q.answer}
-          </span>
-        </div>${expl}`;
-    } else if (isMarathon) {
-      footer = `
-        <div class="qfooter">
-          <span class="verdict ${ok ? 'ok' : 'bad'}">
-            ${ok ? 'Ճիշտ է ✓ Շարունակի՛ր' : '💥 Մարաթոնն ավարտված է · ճիշտը՝ ' + q.answer}
-          </span>
-          <button class="btn" onclick="next()">${ok ? 'Հաջորդ հարցը →' : '🏁 Տեսնել արդյունքը'}</button>
-        </div>${expl}`;
-    } else {
-      const last = state.index + 1 >= questions.length;
-      footer = `
-        <div class="qfooter">
-          <span class="verdict ${ok ? 'ok' : 'bad'}">
-            ${ok ? 'Ճիշտ է ✓' : 'Սխալ է · ճիշտ պատասխանը՝ ' + q.answer}
-          </span>
-          <button class="btn" onclick="next()">${last ? 'Տեսնել արդյունքը 🏁' : 'Հաջորդ հարցը →'}</button>
-        </div>${expl}`;
+    const finished = last || (isMarathon && !correct);
+    let verdict = '';
+    if (!isReview) {
+      const label = correct ? 'Ճիշտ է ✓' : state.blitzOut ? 'Ժամանակն ավարտվեց' : 'Սխալ է';
+      verdict = `<p class="verdict ${correct ? 'ok' : 'bad'}">${label}</p>`;
+      if (!correct && state.picked !== null) {
+        verdict += `<p>Քո պատասխանը՝ ${esc(q.options[state.picked - 1])}</p>`;
+      }
     }
+    footer = `<div class="answer-feedback" tabindex="-1">
+        ${verdict}
+        <p>Ճիշտ պատասխան՝ <strong>${esc(q.options[q.answer - 1])}</strong></p>
+        ${explanationHtml(q)}
+      </div>
+      <div class="qfooter">
+        <button class="btn" onclick="${isReview ? 'nextReview()' : 'next()'}">${finished ? (isReview ? 'Ավարտել' : 'Տեսնել արդյունքը') : 'Հաջորդ հարցը →'}</button>
+      </div>`;
   } else if (!isExam && state.records.length > 0) {
     footer = `
       <div class="qfooter" style="justify-content:flex-end">
@@ -520,7 +514,7 @@ function renderQuiz() {
       </div>
       <div class="qcard">
         <div class="qmeta">${esc(state.config.title)}<span>Խումբ ${q.group} · Հարց ${q.num}</span></div>
-        <h1 class="qtext">${esc(q.q)}</h1>
+        <h1 class="qtext" tabindex="-1">${esc(q.q)}</h1>
         ${imgs ? `<div class="qimages">${imgs}</div>` : ''}
         <div class="options">${opts}</div>
         ${footer}
@@ -561,55 +555,51 @@ function renderQuiz() {
         if (state.screen !== 'quiz' || state.picked !== null) return;
         state.blitzOut = true;
         renderQuiz();
-        state.advanceId = setTimeout(() => recordAndNext(null), 1400);
+        app.querySelector('.answer-feedback')?.focus();
       }
     }, 1000);
   }
 }
 
 function pick(n) {
-  if (state.picked !== null || state.blitzOut || n > state.config.questions[state.index].options.length) return;
+  if (state.screen !== 'quiz' || state.picked !== null || state.blitzOut) return;
+  if (!Number.isInteger(n) || n < 1 || n > state.config.questions[state.index].options.length) return;
   const mode = state.config.mode;
   if (mode === 'review') return;
   state.picked = n;
-  if (mode === 'exam') {
-    renderQuiz(); // show selection
-    state.advanceId = setTimeout(() => { recordAndNext(n); }, 350);
-  } else if (mode === 'blitz') {
-    if (state.qTimerId) { clearInterval(state.qTimerId); state.qTimerId = null; }
-    renderQuiz();
-    state.advanceId = setTimeout(() => { recordAndNext(n); }, 900);
-  } else {
-    renderQuiz();
+  if (state.qTimerId !== null) {
+    clearInterval(state.qTimerId);
+    state.qTimerId = null;
   }
+  if (mode === 'exam') recordAnswer(n);
+  renderQuiz();
+  app.querySelector('.answer-feedback')?.focus();
 }
 
-function recordAndNext(choice) {
-  if (state.screen !== 'quiz') return;
-  if (state.advanceId) { clearTimeout(state.advanceId); state.advanceId = null; }
+function recordAnswer(choice) {
+  if (state.records.length > state.index) return;
   const q = state.config.questions[state.index];
-  const mode = state.config.mode;
   const correct = choice === q.answer;
+  state.records.push({ question: q, picked: choice, correct });
+  bumpStats(q, correct);
+  if (correct) removeMistake(q); else addMistake(q);
+  checkAchievements();
+}
 
-  if (mode !== 'review') {
-    state.records.push({ question: q, picked: choice, correct });
-    bumpStats(q, correct);
-    if (correct) removeMistake(q); else addMistake(q);
-
-    if (mode === 'marathon') {
-      const run = state.records.filter(r => r.correct).length;
-      if (!correct) {
-        if (run > stats.bestMarathon) {
-          stats.bestMarathon = run;
-          save('roudexam.stats', stats);
-        }
-        checkAchievements();
-        state.screen = 'results';
-        render();
-        return;
-      }
+function next() {
+  if (state.screen !== 'quiz' || (state.picked === null && !state.blitzOut)) return;
+  recordAnswer(state.picked);
+  const correct = state.records[state.index].correct;
+  if (state.config.mode === 'marathon' && !correct) {
+    const run = state.records.filter(r => r.correct).length;
+    if (run > stats.bestMarathon) {
+      stats.bestMarathon = run;
+      save('roudexam.stats', stats);
+      checkAchievements();
     }
-    checkAchievements();
+    state.screen = 'results';
+    render();
+    return;
   }
 
   if (state.index + 1 >= state.config.questions.length) {
@@ -621,10 +611,9 @@ function recordAndNext(choice) {
     state.blitzOut = false;
     state.qTimeLeft = state.config.perQuestionSec || 0;
     renderQuiz();
+    app.querySelector('.qtext')?.focus();
   }
 }
-
-function next() { recordAndNext(state.picked); }
 
 function nextReview() {
   if (state.index + 1 >= state.config.questions.length) {
@@ -632,6 +621,7 @@ function nextReview() {
   } else {
     state.index++;
     renderQuiz();
+    app.querySelector('.qtext')?.focus();
   }
 }
 
@@ -828,18 +818,19 @@ function renderResults() {
     checkAchievements();
   }
 
-  const mistakesHtml = wrong.map((r) => {
+  const reviewed = isExam ? records : wrong;
+  const reviewHtml = reviewed.map((r) => {
     const q = r.question;
     const imgs = q.images.map(src => `<img src="${esc(src)}" alt="" loading="lazy">`).join('');
-    const explText = q.expl || (typeof EXPL !== 'undefined' ? EXPL[qkey(q)] : null);
+    const picked = r.picked === null ? 'Չպատասխանած' : esc(q.options[r.picked - 1]);
     return `
       <div class="mistake-card">
         <div class="qmeta">Խումբ ${q.group} · Հարց ${q.num}</div>
         <div class="mq">${esc(q.q)}</div>
         ${imgs ? `<div class="qimages">${imgs}</div>` : ''}
-        <div class="mrow bad">✗ Քո պատասխանը՝ ${r.picked}. ${esc(q.options[r.picked - 1] || '')}</div>
+        <div class="mrow ${r.correct ? 'ok' : 'bad'}">${r.correct ? '✓' : '✗'} Քո պատասխանը՝ ${picked}</div>
         <div class="mrow ok">✓ Ճիշտը՝ ${q.answer}. ${esc(q.options[q.answer - 1])}</div>
-        ${explText ? `<div class="expl">💡 ${esc(explText)}</div>` : ''}
+        ${explanationHtml(q)}
       </div>`;
   }).join('');
 
@@ -877,7 +868,7 @@ function renderResults() {
           <button class="btn ghost" onclick="quitQuiz()">🏠 Գլխավոր էջ</button>
         </div>
       </div>
-      ${wrong.length ? `<div class="mistakes-title">Սխալները (${wrong.length})</div>${mistakesHtml}` : ''}
+      ${reviewed.length ? `<div class="mistakes-title">${isExam ? 'Քննության հարցերն ու բացատրությունները' : 'Սխալները'} (${reviewed.length})</div>${reviewHtml}` : ''}
     </div>`;
 }
 

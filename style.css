@@ -135,6 +135,10 @@ footer span { padding: 0 6px; }
 .ok, .correct .mark, .g-excellent { color: var(--good); }
 .bad, .wrong .mark, .g-poor { color: var(--bad); }
 .qfooter { margin-top: 18px; }
+.answer-feedback { margin-top: 18px; scroll-margin-top: 100px; }
+.qtext { scroll-margin-top: 100px; }
+.qtext:focus, .answer-feedback:focus { outline: none; }
+.answer-feedback .expl p { margin-top: 4px; }
 .verdict { font-weight: 650; }
 .expl { margin-top: 15px; border-left: 3px solid var(--accent); padding: 9px 14px; background: var(--soft); font-size: 14px; }
 .result-card { border-top: 4px solid var(--ink); }
