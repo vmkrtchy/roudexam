@@ -1,4 +1,4 @@
-/* :root {
+:root {
   --paper: #f6f3e9;
   --surface: #fffcf3;
   --ink: #232f28;
@@ -201,4 +201,4 @@ footer span { padding: 0 6px; }
   .mast, .toast, .result-actions, .skip { display: none; }
   body { color: #151c17; background: white; }
   .result-card, .mistake-card { break-inside: avoid; }
-} */
+}
