@@ -1,16 +1,45 @@
-name: Website CI/CD
+
+name: Deploy to AWS EC2
 
 on:
   push:
+    branches:
+      - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  test:
+  deploy:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download code
+      - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Test pipeline
-        run: echo "Pipeline is working!"
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/ec2.pem
+          chmod 600 ~/.ssh/ec2.pem
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Deploy website to AWS
+        run: |
+          rsync -az \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='.env*' \
+            --exclude='*.pem' \
+            -e "ssh -i ~/.ssh/ec2.pem" \
+            --rsync-path="sudo -n rsync" \
+            ./ ec2-user@13.63.68.99:/var/www/html/
+
+      - name: Check website
+        run: |
+          curl -fsS http://13.63.68.99/ > /dev/null
