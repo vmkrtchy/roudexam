@@ -28,6 +28,11 @@ jobs:
           printf '%s\n' "$SSH_KEY" > ~/.ssh/ec2.pem
           chmod 600 ~/.ssh/ec2.pem
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Test SSH connection
+        run: |
+          ssh -i ~/.ssh/ec2.pem -o BatchMode=yes ubuntu@13.63.68.99 "echo SSH connected successfully"
 
       - name: Deploy website to AWS
         run: |
@@ -38,7 +43,7 @@ jobs:
             --exclude='*.pem' \
             -e "ssh -i ~/.ssh/ec2.pem" \
             --rsync-path="sudo -n rsync" \
-            ./ ec2-user@13.63.68.99:/var/www/html/
+            ./ ubuntu@13.63.68.99:/var/www/html/
 
       - name: Check website
         run: |
